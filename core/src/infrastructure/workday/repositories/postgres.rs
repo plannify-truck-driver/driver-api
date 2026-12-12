@@ -937,36 +937,4 @@ impl WorkdayDatabaseRepository for PostgresWorkdayRepository {
 
         Ok(deleted.rows_affected())
     }
-
-    #[tracing::instrument(
-        name = "db.workdays.get_workday_archive_s3_path",
-        skip(self),
-        fields(db.system = "postgresql", db.operation = "SELECT", driver_id = %driver_id, month = %month, year = %year)
-    )]
-    async fn get_workday_archive_s3_path(
-        &self,
-        driver_id: Uuid,
-        month: i32,
-        year: i32,
-    ) -> Result<Option<String>, WorkdayError> {
-        let row = sqlx::query_as::<_, (String,)>(
-            r#"
-            SELECT d.s3_file_path
-            FROM workday_documents wd
-            JOIN documents d ON d.pk_document_id = wd.fk_archive_document_id
-            WHERE wd.fk_driver_id = $1 AND wd.month = $2 AND wd.year = $3
-            "#,
-        )
-        .bind(driver_id)
-        .bind(month)
-        .bind(year)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|e| {
-            error!("Failed to get workday archive s3 path: {:?}", e);
-            WorkdayError::DatabaseError
-        })?;
-
-        Ok(row.map(|(path,)| path))
-    }
 }

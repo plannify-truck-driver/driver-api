@@ -233,13 +233,6 @@ pub trait WorkdayDatabaseRepository: Send + Sync {
         s3_file_path: String,
         file_name: String,
     ) -> impl Future<Output = Result<u64, WorkdayError>> + Send;
-
-    fn get_workday_archive_s3_path(
-        &self,
-        driver_id: Uuid,
-        month: i32,
-        year: i32,
-    ) -> impl Future<Output = Result<Option<String>, WorkdayError>> + Send;
 }
 
 pub trait WorkdayCacheRepository: Send + Sync {
@@ -494,15 +487,6 @@ pub trait WorkdayService: Send + Sync {
         &self,
         driver_id: Uuid,
     ) -> impl Future<Output = Result<Vec<UpcomingWorkdayDocument>, WorkdayError>> + Send;
-
-    /// CSV of the month's workdays: the stored archive once the month is archived,
-    /// otherwise built from the workdays table. `None` when the month holds no workday.
-    fn get_workday_archive_by_month(
-        &self,
-        driver_id: Uuid,
-        month: i32,
-        year: i32,
-    ) -> impl Future<Output = Result<Option<Bytes>, WorkdayError>> + Send;
 }
 
 /// (driver_id, month, year) → archive S3 path
@@ -931,16 +915,6 @@ impl WorkdayDatabaseRepository for MockWorkdayDatabaseRepository {
                 && w.date.year() == year)
         });
         Ok((before - workdays.len()) as u64)
-    }
-
-    async fn get_workday_archive_s3_path(
-        &self,
-        driver_id: Uuid,
-        month: i32,
-        year: i32,
-    ) -> Result<Option<String>, WorkdayError> {
-        let archives = self.workday_archives.lock().unwrap();
-        Ok(archives.get(&(driver_id, month, year)).cloned())
     }
 }
 

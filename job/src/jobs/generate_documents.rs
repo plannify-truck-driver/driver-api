@@ -409,14 +409,6 @@ mod tests {
         ) -> Result<u64, WorkdayError> {
             unreachable!()
         }
-        async fn get_workday_archive_s3_path(
-            &self,
-            _: Uuid,
-            _: i32,
-            _: i32,
-        ) -> Result<Option<String>, WorkdayError> {
-            unreachable!()
-        }
     }
 
     struct StubStorage {
@@ -492,14 +484,6 @@ mod tests {
             &self,
             _: Uuid,
         ) -> Result<Vec<UpcomingWorkdayDocument>, WorkdayError> {
-            unreachable!()
-        }
-        async fn get_workday_archive_by_month(
-            &self,
-            _: Uuid,
-            _: i32,
-            _: i32,
-        ) -> Result<Option<Bytes>, WorkdayError> {
             unreachable!()
         }
         async fn get_workday_document_by_month(
