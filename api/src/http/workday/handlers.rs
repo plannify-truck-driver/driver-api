@@ -20,7 +20,7 @@ use plannify_driver_api_core::domain::workday::{
         CreateWorkdayParams, CreateWorkdayRequest, GetWorkdayDocumentsByYearResponse,
         GetWorkdaysByMonthParams, GetWorkdaysByPeriodParams, GetWorkdaysGarbageParams,
         UpcomingWorkdayDocument, UpdateWorkdayRequest, Workday, WorkdayCreationLimit,
-        WorkdayGarbage,
+        WorkdayGarbage, workday_archive_file_name,
     },
     port::WorkdayService,
 };
@@ -564,4 +564,68 @@ pub async fn get_workday_document_by_month(
     );
 
     Ok((StatusCode::OK, (headers, Body::from(pdf.to_vec()))))
+}
+
+#[tracing::instrument(
+    name = "get_workday_archive_by_month",
+    skip_all,
+    fields(
+        user_id = %user_identity.user_id,
+        year = %year,
+        month = %month,
+    )
+)]
+#[utoipa::path(
+    get,
+    path = "/workdays/documents/{year}/{month}/archive",
+    tag = "workdays/documents",
+    description = "Download the month's workdays as CSV (stored archive once the month is archived)",
+    params(
+        ("year" = i32, Path, description = "Year"),
+        ("month" = i32, Path, description = "Month (1-12)")
+    ),
+    security(
+        ("bearer_auth" = [])
+    ),
+    responses(
+        (status = 200, description = "CSV file", body = String, content_type = "text/csv"),
+        (status = 400, description = "Invalid month", body = ErrorBody),
+        (status = 401, description = "Unauthorized", body = ErrorBody),
+        (status = 404, description = "No workday for this month", body = ErrorBody),
+        (status = 500, description = "Internal server error", body = ErrorBody)
+    )
+)]
+pub async fn get_workday_archive_by_month(
+    State(state): State<AppState>,
+    Extension(user_identity): Extension<UserIdentity>,
+    Path((year, month)): Path<(i32, i32)>,
+) -> Result<impl IntoResponse, ApiError> {
+    if !(1..=12).contains(&month) {
+        return Err(ApiError::BadRequest {
+            error_code: "INVALID_MONTH".to_string(),
+            content: None,
+        });
+    }
+
+    let csv = state
+        .service
+        .get_workday_archive_by_month(user_identity.user_id, month, year)
+        .await?
+        .ok_or_else(|| ApiError::NotFound {
+            error_code: "ARCHIVE_NOT_FOUND".to_string(),
+        })?;
+
+    let filename = workday_archive_file_name(month, year);
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::try_from(format!("attachment; filename=\"{}\"", filename))
+            .unwrap_or(HeaderValue::from_static("attachment")),
+    );
+
+    Ok((StatusCode::OK, (headers, Body::from(csv))))
 }

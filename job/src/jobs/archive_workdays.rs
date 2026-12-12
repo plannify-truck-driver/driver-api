@@ -210,10 +210,9 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        let csv = storage
-            .download(&workday_archive_s3_key(driver, m, y))
-            .await
-            .unwrap();
+        let path = db.get_workday_archive_s3_path(driver, m, y).await.unwrap();
+        assert_eq!(path, Some(workday_archive_s3_key(driver, m, y)));
+        let csv = storage.download(&path.unwrap()).await.unwrap();
         assert!(
             String::from_utf8(csv.to_vec())
                 .unwrap()
@@ -227,10 +226,10 @@ mod tests {
                 1
             );
             assert!(
-                storage
-                    .download(&workday_archive_s3_key(driver, m, y))
+                db.get_workday_archive_s3_path(driver, m, y)
                     .await
-                    .is_err()
+                    .unwrap()
+                    .is_none()
             );
         }
 
