@@ -15,7 +15,7 @@ use crate::{
             entities::{
                 CreateWorkdayRequest, UpcomingWorkdayDocument, UpdateWorkdayRequest, Workday,
                 WorkdayCreationLimit, WorkdayDocumentInformation, WorkdayGarbageRow, WorkdayRow,
-                document_generation_account_cutoff, document_generation_cutoff, workdays_to_csv,
+                document_generation_account_cutoff, document_generation_cutoff,
             },
             port::{WorkdayCacheRepository, WorkdayDatabaseRepository, WorkdayService},
         },
@@ -903,50 +903,5 @@ where
             .await?;
 
         Ok(documents)
-    }
-    #[tracing::instrument(
-        name = "workday_service.get_workday_archive_by_month",
-        skip(self),
-        fields(
-            driver_id = %driver_id,
-            month = %month,
-            year = %year,
-            source = tracing::field::Empty,
-        )
-    )]
-    async fn get_workday_archive_by_month(
-        &self,
-        driver_id: Uuid,
-        month: i32,
-        year: i32,
-    ) -> Result<Option<bytes::Bytes>, WorkdayError> {
-        if let Some(path) = self
-            .workday_database_repository
-            .get_workday_archive_s3_path(driver_id, month, year)
-            .await?
-        {
-            tracing::Span::current().record("source", "s3");
-
-            let csv = self.storage_repository.download(&path).await.map_err(|e| {
-                error!(
-                    driver_id = %driver_id,
-                    month = %month,
-                    year = %year,
-                    error = ?e,
-                    "Failed to download workday archive from storage"
-                );
-                WorkdayError::Internal
-            })?;
-            return Ok(Some(csv));
-        }
-
-        tracing::Span::current().record("source", "db");
-
-        let workdays = self.get_workdays_by_month(driver_id, month, year).await?;
-        if workdays.is_empty() {
-            return Ok(None);
-        }
-
-        Ok(Some(workdays_to_csv(&workdays).into()))
     }
 }

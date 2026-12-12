@@ -201,14 +201,6 @@ mod tests {
         ) -> Result<u64, WorkdayError> {
             unreachable!()
         }
-        async fn get_workday_archive_s3_path(
-            &self,
-            _: Uuid,
-            _: i32,
-            _: i32,
-        ) -> Result<Option<String>, WorkdayError> {
-            unreachable!()
-        }
     }
 
     #[tokio::test]
