@@ -217,7 +217,6 @@ mod tests {
     use std::{
         collections::HashMap,
         sync::{Arc, Mutex},
-        time::Duration,
     };
     use uuid::Uuid;
 
@@ -394,6 +393,30 @@ mod tests {
         async fn delete_document_by_s3_path(&self, _: &str) -> Result<(), WorkdayError> {
             unreachable!()
         }
+        async fn get_archivable_months(
+            &self,
+            _: NaiveDate,
+        ) -> Result<Vec<(Uuid, i32, i32)>, WorkdayError> {
+            unreachable!()
+        }
+        async fn archive_workday_month(
+            &self,
+            _: Uuid,
+            _: i32,
+            _: i32,
+            _: String,
+            _: String,
+        ) -> Result<u64, WorkdayError> {
+            unreachable!()
+        }
+        async fn get_workday_archive_s3_path(
+            &self,
+            _: Uuid,
+            _: i32,
+            _: i32,
+        ) -> Result<Option<String>, WorkdayError> {
+            unreachable!()
+        }
     }
 
     struct StubStorage {
@@ -435,13 +458,6 @@ mod tests {
         async fn delete(&self, _: &str) -> Result<(), StorageError> {
             unreachable!()
         }
-        async fn generate_presigned_url(
-            &self,
-            _: &str,
-            _: Duration,
-        ) -> Result<String, StorageError> {
-            unreachable!()
-        }
         async fn list_objects_page(
             &self,
             _: Option<&str>,
@@ -476,6 +492,14 @@ mod tests {
             &self,
             _: Uuid,
         ) -> Result<Vec<UpcomingWorkdayDocument>, WorkdayError> {
+            unreachable!()
+        }
+        async fn get_workday_archive_by_month(
+            &self,
+            _: Uuid,
+            _: i32,
+            _: i32,
+        ) -> Result<Option<Bytes>, WorkdayError> {
             unreachable!()
         }
         async fn get_workday_document_by_month(

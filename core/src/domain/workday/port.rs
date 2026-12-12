@@ -215,6 +215,31 @@ pub trait WorkdayDatabaseRepository: Send + Sync {
         &self,
         s3_file_path: &str,
     ) -> impl Future<Output = Result<(), WorkdayError>> + Send;
+
+    /// Months that have a generated PDF, no CSV archive yet, still hold workdays,
+    /// and started before `before`.
+    fn get_archivable_months(
+        &self,
+        before: NaiveDate,
+    ) -> impl Future<Output = Result<Vec<(Uuid, i32, i32)>, WorkdayError>> + Send;
+
+    /// In one transaction: records the uploaded CSV, links it to the month's
+    /// workday document and deletes the month's workdays. Returns the number of deleted workdays.
+    fn archive_workday_month(
+        &self,
+        driver_id: Uuid,
+        month: i32,
+        year: i32,
+        s3_file_path: String,
+        file_name: String,
+    ) -> impl Future<Output = Result<u64, WorkdayError>> + Send;
+
+    fn get_workday_archive_s3_path(
+        &self,
+        driver_id: Uuid,
+        month: i32,
+        year: i32,
+    ) -> impl Future<Output = Result<Option<String>, WorkdayError>> + Send;
 }
 
 pub trait WorkdayCacheRepository: Send + Sync {
@@ -469,13 +494,26 @@ pub trait WorkdayService: Send + Sync {
         &self,
         driver_id: Uuid,
     ) -> impl Future<Output = Result<Vec<UpcomingWorkdayDocument>, WorkdayError>> + Send;
+
+    /// CSV of the month's workdays: the stored archive once the month is archived,
+    /// otherwise built from the workdays table. `None` when the month holds no workday.
+    fn get_workday_archive_by_month(
+        &self,
+        driver_id: Uuid,
+        month: i32,
+        year: i32,
+    ) -> impl Future<Output = Result<Option<Bytes>, WorkdayError>> + Send;
 }
+
+/// (driver_id, month, year) → archive S3 path
+type MockArchiveStore = HashMap<(Uuid, i32, i32), String>;
 
 #[derive(Clone)]
 pub struct MockWorkdayDatabaseRepository {
     workdays: Arc<Mutex<Vec<WorkdayRow>>>,
     workdays_garbage: Arc<Mutex<Vec<WorkdayGarbageRow>>>,
     workday_documents: Arc<Mutex<Vec<WorkdayDocument>>>,
+    workday_archives: Arc<Mutex<MockArchiveStore>>,
 }
 
 impl MockWorkdayDatabaseRepository {
@@ -484,6 +522,7 @@ impl MockWorkdayDatabaseRepository {
             workdays: Arc::new(Mutex::new(Vec::new())),
             workdays_garbage: Arc::new(Mutex::new(Vec::new())),
             workday_documents: Arc::new(Mutex::new(Vec::new())),
+            workday_archives: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 }
@@ -709,12 +748,17 @@ impl WorkdayDatabaseRepository for MockWorkdayDatabaseRepository {
         let mut workdays = self.workdays.lock().unwrap();
         let today = Utc::now().naive_utc().date();
 
-        let initial_garbage_len = workdays_garbage.len();
+        let expired: Vec<(Uuid, NaiveDate)> = workdays_garbage
+            .iter()
+            .filter(|g| g.scheduled_deletion_date <= today)
+            .map(|g| (g.fk_driver_id, g.workday_date))
+            .collect();
 
-        workdays_garbage.retain(|w| w.scheduled_deletion_date != today);
-        workdays.retain(|w| w.date != today);
+        workdays_garbage.retain(|g| !expired.contains(&(g.fk_driver_id, g.workday_date)));
+        let initial_len = workdays.len();
+        workdays.retain(|w| !expired.contains(&(w.fk_driver_id, w.date)));
 
-        Ok((initial_garbage_len - workdays_garbage.len()) as u32)
+        Ok((initial_len - workdays.len()) as u32)
     }
 
     async fn get_workday_years(&self, driver_id: Uuid) -> Result<Vec<i32>, WorkdayError> {
@@ -837,6 +881,66 @@ impl WorkdayDatabaseRepository for MockWorkdayDatabaseRepository {
         let mut documents = self.workday_documents.lock().unwrap();
         documents.retain(|d| d.s3_file_path != s3_file_path);
         Ok(())
+    }
+
+    async fn get_archivable_months(
+        &self,
+        before: NaiveDate,
+    ) -> Result<Vec<(Uuid, i32, i32)>, WorkdayError> {
+        let workdays = self.workdays.lock().unwrap();
+        let documents = self.workday_documents.lock().unwrap();
+        let archives = self.workday_archives.lock().unwrap();
+
+        let mut result: Vec<(Uuid, i32, i32)> = documents
+            .iter()
+            .map(|d| (d.fk_driver_id, d.month, d.year))
+            .filter(|key| !archives.contains_key(key))
+            .filter(|(_, month, year)| {
+                NaiveDate::from_ymd_opt(*year, *month as u32, 1).is_some_and(|d| d < before)
+            })
+            .filter(|(driver_id, month, year)| {
+                workdays.iter().any(|w| {
+                    w.fk_driver_id == *driver_id
+                        && w.date.month() as i32 == *month
+                        && w.date.year() == *year
+                })
+            })
+            .collect();
+
+        result.sort_unstable();
+        Ok(result)
+    }
+
+    async fn archive_workday_month(
+        &self,
+        driver_id: Uuid,
+        month: i32,
+        year: i32,
+        s3_file_path: String,
+        _file_name: String,
+    ) -> Result<u64, WorkdayError> {
+        let mut workdays = self.workdays.lock().unwrap();
+        let mut archives = self.workday_archives.lock().unwrap();
+
+        archives.insert((driver_id, month, year), s3_file_path);
+
+        let before = workdays.len();
+        workdays.retain(|w| {
+            !(w.fk_driver_id == driver_id
+                && w.date.month() as i32 == month
+                && w.date.year() == year)
+        });
+        Ok((before - workdays.len()) as u64)
+    }
+
+    async fn get_workday_archive_s3_path(
+        &self,
+        driver_id: Uuid,
+        month: i32,
+        year: i32,
+    ) -> Result<Option<String>, WorkdayError> {
+        let archives = self.workday_archives.lock().unwrap();
+        Ok(archives.get(&(driver_id, month, year)).cloned())
     }
 }
 

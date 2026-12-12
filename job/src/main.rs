@@ -41,6 +41,16 @@ enum JobCommand {
 
     /// Delete DB document records with no S3 file, and S3 objects with no DB record
     ReconcileDocuments,
+
+    /// Archive to CSV (S3), then delete, the workdays of months older than N months whose PDF is generated
+    ArchiveWorkdays {
+        #[arg(
+            long,
+            env = "WORKDAY_ARCHIVE_MONTHS_AGO",
+            help = "Number of months in the past to use as cutoff"
+        )]
+        months_ago: u32,
+    },
 }
 
 #[tokio::main]
@@ -95,6 +105,9 @@ async fn main() {
         JobCommand::SendMonthlyReports => jobs::send_monthly_reports::run(&repos).await,
         JobCommand::PurgeDeactivatedAccounts => jobs::purge_deactivated_accounts::run(&repos).await,
         JobCommand::ReconcileDocuments => jobs::reconcile_documents::run(&repos).await,
+        JobCommand::ArchiveWorkdays { months_ago } => {
+            jobs::archive_workdays::run(&repos, months_ago).await
+        }
     };
 
     if exit_code == 0 {

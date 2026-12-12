@@ -497,14 +497,15 @@ impl WorkdayDatabaseRepository for PostgresWorkdayRepository {
 
     #[tracing::instrument(name = "db.workdays.delete_definitly_workday_garbage", skip(self))]
     async fn delete_definitly_workday_garbage(&self) -> Result<u32, WorkdayError> {
-        let result = sqlx::query!(
+        // Match on (date, driver): a garbage entry must only delete its own driver's workday.
+        let result = sqlx::query(
             r#"
-            DELETE FROM workdays W
-            WHERE W.date IN (
-                SELECT workday_date FROM workday_garbage
-                WHERE scheduled_deletion_date <= CURRENT_DATE
-            )
-            "#
+            DELETE FROM workdays w
+            USING workday_garbage wg
+            WHERE w.date = wg.workday_date
+            AND w.fk_driver_id = wg.fk_driver_id
+            AND wg.scheduled_deletion_date <= CURRENT_DATE
+            "#,
         )
         .execute(&self.pool)
         .await
@@ -822,5 +823,150 @@ impl WorkdayDatabaseRepository for PostgresWorkdayRepository {
         })?;
 
         Ok(())
+    }
+    #[tracing::instrument(
+        name = "db.workdays.get_archivable_months",
+        skip(self),
+        fields(db.system = "postgresql", db.operation = "SELECT", before = %before)
+    )]
+    async fn get_archivable_months(
+        &self,
+        before: NaiveDate,
+    ) -> Result<Vec<(Uuid, i32, i32)>, WorkdayError> {
+        sqlx::query_as::<_, (Uuid, i32, i32)>(
+            r#"
+            SELECT wd.fk_driver_id, wd.month, wd.year
+            FROM workday_documents wd
+            WHERE wd.fk_archive_document_id IS NULL
+            AND MAKE_DATE(wd.year, wd.month, 1) < $1
+            AND EXISTS (
+                SELECT 1 FROM workdays w
+                WHERE w.fk_driver_id = wd.fk_driver_id
+                AND w.date >= MAKE_DATE(wd.year, wd.month, 1)
+                AND w.date < MAKE_DATE(wd.year, wd.month, 1) + INTERVAL '1 month'
+            )
+            ORDER BY wd.year ASC, wd.month ASC
+            "#,
+        )
+        .bind(before)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| {
+            error!("Failed to get archivable months: {:?}", e);
+            WorkdayError::DatabaseError
+        })
+    }
+
+    #[tracing::instrument(
+        name = "db.workdays.archive_workday_month",
+        skip(self),
+        fields(db.system = "postgresql", driver_id = %driver_id, month = %month, year = %year)
+    )]
+    async fn archive_workday_month(
+        &self,
+        driver_id: Uuid,
+        month: i32,
+        year: i32,
+        s3_file_path: String,
+        file_name: String,
+    ) -> Result<u64, WorkdayError> {
+        let db_err = |step: &'static str| {
+            move |e: sqlx::Error| {
+                error!("Failed to archive workday month ({}): {:?}", step, e);
+                WorkdayError::DatabaseError
+            }
+        };
+
+        let mut tx = self.pool.begin().await.map_err(db_err("begin"))?;
+
+        let (document_id,) = sqlx::query_as::<_, (Uuid,)>(
+            r#"
+            INSERT INTO documents (pk_document_id, s3_file_path, file_name, created_at)
+            VALUES ($1, $2, $3, NOW())
+            RETURNING pk_document_id
+            "#,
+        )
+        .bind(Uuid::new_v4())
+        .bind(&s3_file_path)
+        .bind(&file_name)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db_err("insert document"))?;
+
+        let linked = sqlx::query(
+            r#"
+            UPDATE workday_documents SET fk_archive_document_id = $4
+            WHERE fk_driver_id = $1 AND month = $2 AND year = $3
+            AND fk_archive_document_id IS NULL
+            "#,
+        )
+        .bind(driver_id)
+        .bind(month)
+        .bind(year)
+        .bind(document_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err("link archive"))?;
+
+        // No PDF for this month, or already archived by a concurrent run:
+        // dropping the transaction rolls everything back.
+        if linked.rows_affected() == 0 {
+            error!(
+                "Workday month has no document to attach the archive to, or is already archived"
+            );
+            return Err(WorkdayError::DatabaseError);
+        }
+
+        // workday_garbage rows go with their workday (ON DELETE CASCADE)
+        let deleted = sqlx::query(
+            r#"
+            DELETE FROM workdays
+            WHERE fk_driver_id = $1
+            AND date >= MAKE_DATE($3, $2, 1)
+            AND date < MAKE_DATE($3, $2, 1) + INTERVAL '1 month'
+            "#,
+        )
+        .bind(driver_id)
+        .bind(month)
+        .bind(year)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err("delete workdays"))?;
+
+        tx.commit().await.map_err(db_err("commit"))?;
+
+        Ok(deleted.rows_affected())
+    }
+
+    #[tracing::instrument(
+        name = "db.workdays.get_workday_archive_s3_path",
+        skip(self),
+        fields(db.system = "postgresql", db.operation = "SELECT", driver_id = %driver_id, month = %month, year = %year)
+    )]
+    async fn get_workday_archive_s3_path(
+        &self,
+        driver_id: Uuid,
+        month: i32,
+        year: i32,
+    ) -> Result<Option<String>, WorkdayError> {
+        let row = sqlx::query_as::<_, (String,)>(
+            r#"
+            SELECT d.s3_file_path
+            FROM workday_documents wd
+            JOIN documents d ON d.pk_document_id = wd.fk_archive_document_id
+            WHERE wd.fk_driver_id = $1 AND wd.month = $2 AND wd.year = $3
+            "#,
+        )
+        .bind(driver_id)
+        .bind(month)
+        .bind(year)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| {
+            error!("Failed to get workday archive s3 path: {:?}", e);
+            WorkdayError::DatabaseError
+        })?;
+
+        Ok(row.map(|(path,)| path))
     }
 }

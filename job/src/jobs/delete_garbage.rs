@@ -185,6 +185,30 @@ mod tests {
         async fn delete_document_by_s3_path(&self, _: &str) -> Result<(), WorkdayError> {
             unreachable!()
         }
+        async fn get_archivable_months(
+            &self,
+            _: NaiveDate,
+        ) -> Result<Vec<(Uuid, i32, i32)>, WorkdayError> {
+            unreachable!()
+        }
+        async fn archive_workday_month(
+            &self,
+            _: Uuid,
+            _: i32,
+            _: i32,
+            _: String,
+            _: String,
+        ) -> Result<u64, WorkdayError> {
+            unreachable!()
+        }
+        async fn get_workday_archive_s3_path(
+            &self,
+            _: Uuid,
+            _: i32,
+            _: i32,
+        ) -> Result<Option<String>, WorkdayError> {
+            unreachable!()
+        }
     }
 
     #[tokio::test]

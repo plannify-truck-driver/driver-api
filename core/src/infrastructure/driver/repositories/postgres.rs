@@ -636,6 +636,13 @@ impl DriverDatabaseRepository for PostgresDriverRepository {
 
                 UNION
 
+                SELECT wd.fk_archive_document_id
+                FROM workday_documents wd
+                WHERE wd.fk_driver_id = $1
+                AND wd.fk_archive_document_id IS NOT NULL
+
+                UNION
+
                 SELECT dma.fk_document_id
                 FROM driver_mail_attachments dma
                 JOIN driver_mails dm ON dm.pk_driver_mail_id = dma.fk_driver_mail_id
