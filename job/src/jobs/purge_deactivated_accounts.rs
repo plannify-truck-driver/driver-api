@@ -119,10 +119,7 @@ mod tests {
         },
         infrastructure::storage::repositories::error::StorageError,
     };
-    use std::{
-        sync::{Arc, Mutex},
-        time::Duration as StdDuration,
-    };
+    use std::sync::{Arc, Mutex};
 
     // ── Stubs ──────────────────────────────────────────────────────────────────
 
@@ -161,13 +158,6 @@ mod tests {
             }
             self.deleted.lock().unwrap().push(key.to_string());
             Ok(())
-        }
-        async fn generate_presigned_url(
-            &self,
-            _: &str,
-            _: StdDuration,
-        ) -> Result<String, StorageError> {
-            unreachable!()
         }
         async fn list_objects_page(
             &self,

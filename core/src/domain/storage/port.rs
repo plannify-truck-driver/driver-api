@@ -2,7 +2,6 @@ use std::{
     collections::HashMap,
     future::Future,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 
 use bytes::Bytes;
@@ -20,12 +19,6 @@ pub trait StorageRepository: Send + Sync {
     fn download(&self, key: &str) -> impl Future<Output = Result<Bytes, StorageError>> + Send;
 
     fn delete(&self, key: &str) -> impl Future<Output = Result<(), StorageError>> + Send;
-
-    fn generate_presigned_url(
-        &self,
-        key: &str,
-        expires_in: Duration,
-    ) -> impl Future<Output = Result<String, StorageError>> + Send;
 
     /// Returns one page of object keys (sorted) and the continuation token for the next page.
     /// `None` as the returned token signals the last page.
@@ -70,14 +63,6 @@ impl StorageRepository for MockStorageRepository {
         let mut store = self.store.lock().unwrap();
         store.remove(key);
         Ok(())
-    }
-
-    async fn generate_presigned_url(
-        &self,
-        key: &str,
-        _expires_in: Duration,
-    ) -> Result<String, StorageError> {
-        Ok(format!("http://mock-s3/bucket/{}", key))
     }
 
     async fn list_objects_page(

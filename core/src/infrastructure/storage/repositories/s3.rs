@@ -1,10 +1,7 @@
-use std::time::Duration;
-
 use aws_sdk_s3::{
     config::{BehaviorVersion, Credentials, Region},
     error::SdkError,
     operation::get_object::GetObjectError,
-    presigning::PresigningConfig,
     primitives::ByteStream,
 };
 use bytes::Bytes;
@@ -201,44 +198,5 @@ impl StorageRepository for S3StorageRepository {
         };
 
         Ok((keys, next_token))
-    }
-
-    #[tracing::instrument(
-        name = "s3.PresignGetObject",
-        skip(self),
-        fields(
-            db.system = "aws.s3",
-            db.operation = "PresignGetObject",
-            aws.s3.bucket = %self.bucket,
-            aws.s3.key = %key,
-            aws.s3.presign_expires_secs = expires_in.as_secs(),
-        )
-    )]
-    async fn generate_presigned_url(
-        &self,
-        key: &str,
-        expires_in: Duration,
-    ) -> Result<String, StorageError> {
-        let presigning_config = PresigningConfig::expires_in(expires_in).map_err(|e| {
-            error!(error = %e, "aws.s3.PresignGetObject invalid duration");
-            StorageError::PresignedUrlError
-        })?;
-
-        let presigned = self
-            .client
-            .get_object()
-            .bucket(&self.bucket)
-            .key(key)
-            .presigned(presigning_config)
-            .await
-            .map_err(|e| {
-                error!(
-                    error = %e,
-                    "aws.s3.PresignGetObject failed"
-                );
-                StorageError::PresignedUrlError
-            })?;
-
-        Ok(presigned.uri().to_string())
     }
 }

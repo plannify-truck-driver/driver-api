@@ -182,12 +182,80 @@ pub fn document_generation_cutoff(run_date: NaiveDate, months_ago: u32) -> Naive
 }
 
 /// Accounts younger than this get no document generated.
+/// S3 key of a month's workday CSV archive.
+pub fn workday_archive_s3_key(driver_id: Uuid, month: i32, year: i32) -> String {
+    format!(
+        "drivers/{}/workdays/archives/{}",
+        driver_id,
+        workday_archive_file_name(month, year)
+    )
+}
+
+pub fn workday_archive_file_name(month: i32, year: i32) -> String {
+    format!("workdays-{}-{:02}.csv", year, month)
+}
+
+/// Every field is a date, a time or a bool, so nothing ever needs CSV quoting.
+pub fn workdays_to_csv(workdays: &[Workday]) -> String {
+    let mut csv = String::from("date,start_time,end_time,rest_time,overnight_rest\n");
+    for w in workdays {
+        csv.push_str(&format!(
+            "{},{},{},{},{}\n",
+            w.date,
+            w.start_time.format("%H:%M"),
+            w.end_time
+                .map(|t| t.format("%H:%M").to_string())
+                .unwrap_or_default(),
+            w.rest_time.format("%H:%M"),
+            w.overnight_rest
+        ));
+    }
+    csv
+}
+
 pub const DOCUMENT_GENERATION_MIN_ACCOUNT_AGE_MONTHS: u32 = 6;
 
 /// Only drivers whose account was created strictly before this date are
 /// eligible for document generation on `run_date`.
 pub fn document_generation_account_cutoff(run_date: NaiveDate) -> NaiveDate {
     run_date - Months::new(DOCUMENT_GENERATION_MIN_ACCOUNT_AGE_MONTHS)
+}
+
+#[cfg(test)]
+mod workdays_to_csv_tests {
+    use super::{Workday, workdays_to_csv};
+    use chrono::{NaiveDate, NaiveTime};
+
+    #[test]
+    fn test_workdays_to_csv() {
+        let t = |h, m| NaiveTime::from_hms_opt(h, m, 0).unwrap();
+        let workdays = [
+            Workday {
+                date: NaiveDate::from_ymd_opt(2026, 3, 2).unwrap(),
+                start_time: t(6, 30),
+                end_time: Some(t(17, 45)),
+                rest_time: t(1, 0),
+                overnight_rest: false,
+            },
+            Workday {
+                date: NaiveDate::from_ymd_opt(2026, 3, 3).unwrap(),
+                start_time: t(22, 0),
+                end_time: None,
+                rest_time: t(0, 45),
+                overnight_rest: true,
+            },
+        ];
+        assert_eq!(
+            workdays_to_csv(&workdays),
+            "date,start_time,end_time,rest_time,overnight_rest\n\
+             2026-03-02,06:30,17:45,01:00,false\n\
+             2026-03-03,22:00,,00:45,true\n"
+        );
+        assert_eq!(
+            workdays_to_csv(&[]),
+            "date,start_time,end_time,rest_time,overnight_rest\n"
+        );
+    }
 }
 
 #[cfg(test)]

@@ -318,7 +318,6 @@ mod tests {
     use std::{
         collections::HashMap,
         sync::{Arc, Mutex},
-        time::Duration,
     };
     use uuid::Uuid;
 
@@ -356,13 +355,6 @@ mod tests {
             unreachable!()
         }
         async fn delete(&self, _: &str) -> Result<(), StorageError> {
-            unreachable!()
-        }
-        async fn generate_presigned_url(
-            &self,
-            _: &str,
-            _: Duration,
-        ) -> Result<String, StorageError> {
             unreachable!()
         }
         async fn list_objects_page(

@@ -14,9 +14,6 @@ pub enum StorageError {
     #[error("Failed to delete object")]
     DeleteError,
 
-    #[error("Failed to generate presigned URL")]
-    PresignedUrlError,
-
     #[error("Failed to list objects")]
     ListError,
 
