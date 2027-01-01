@@ -31,7 +31,7 @@ impl DriverInformationDatabaseRepository for PostgresDriverInformationRepository
         sqlx::query_as!(
             DriverInformationRow,
             r#"
-            SELECT pk_information_id, type as "information_type: _", message, created_at, show_at, start_at, end_at
+            SELECT pk_information_id, type as "information_type: _", message, created_at, show_at, show_dates, start_at, end_at
             FROM driver_informations
             WHERE end_at > NOW()
             ORDER BY start_at ASC
