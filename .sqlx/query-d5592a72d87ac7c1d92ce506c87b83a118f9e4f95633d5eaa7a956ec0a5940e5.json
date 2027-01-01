@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT pk_information_id, type as \"information_type: _\", message, created_at, show_at, start_at, end_at\n            FROM driver_informations\n            WHERE end_at > NOW()\n            ORDER BY start_at ASC\n            ",
+  "query": "\n            SELECT pk_information_id, type as \"information_type: _\", message, created_at, show_at, show_dates, start_at, end_at\n            FROM driver_informations\n            WHERE end_at > NOW()\n            ORDER BY start_at ASC\n            ",
   "describe": {
     "columns": [
       {
@@ -40,11 +40,16 @@
       },
       {
         "ordinal": 5,
+        "name": "show_dates",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
         "name": "start_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "end_at",
         "type_info": "Timestamptz"
       }
@@ -59,8 +64,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "3b3309152a3c248ed1fa266028a3302add2913235f49c69f7cf94d341f7a2477"
+  "hash": "d5592a72d87ac7c1d92ce506c87b83a118f9e4f95633d5eaa7a956ec0a5940e5"
 }

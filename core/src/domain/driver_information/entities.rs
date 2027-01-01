@@ -20,6 +20,7 @@ pub struct DriverInformationRow {
     pub show_at: DateTime<Utc>,
     pub start_at: DateTime<Utc>,
     pub end_at: DateTime<Utc>,
+    pub show_dates: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema, Clone)]
@@ -27,6 +28,7 @@ pub struct DriverInformation {
     #[serde(rename = "type")]
     pub information_type: DriverInformationType,
     pub message: Value,
+    pub show_dates: bool,
     pub start_at: DateTime<Utc>,
     pub end_at: DateTime<Utc>,
 }
@@ -36,6 +38,7 @@ pub struct DriverInformationCache {
     pub information_type: DriverInformationType,
     pub message: Value,
     pub show_at: DateTime<Utc>,
+    pub show_dates: bool,
     pub start_at: DateTime<Utc>,
     pub end_at: DateTime<Utc>,
 }
@@ -46,6 +49,7 @@ impl DriverInformationRow {
             information_type: self.information_type.clone(),
             message: self.message.clone(),
             show_at: self.show_at,
+            show_dates: self.show_dates,
             start_at: self.start_at,
             end_at: self.end_at,
         }
@@ -57,6 +61,7 @@ impl DriverInformationCache {
         DriverInformation {
             information_type: self.information_type.clone(),
             message: self.message.clone(),
+            show_dates: self.show_dates,
             start_at: self.start_at,
             end_at: self.end_at,
         }
